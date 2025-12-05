@@ -63,14 +63,16 @@ public class FeuDeBrousse extends AtomicModel {
 		// Y - Sorties : état de la grille formaté
 		addOutput(new DEVS_String(), "grid_output", "état complet de la grille");
 		
-		// S - États : phase, génération
+		// S - États : phase, génération, initialSaved (0 = false, 1 = true)
 		String[] phases = {PHASE_IDLE, PHASE_PROPAGATING, PHASE_OUTPUTTING};
 		addStateVariable(new DEVS_Enum(phases), "phase", "phase du modèle");
 		addStateVariable(new DEVS_Integer(), "generation", "numéro de génération actuelle");
+		addStateVariable(new DEVS_Integer(), "initialSaved", "indique si l'état initial a été sauvegardé (0=non, 1=oui)");
 		
 		// État initial
 		setVar("phase", PHASE_IDLE);
 		setVar("generation", 0);
+		setVar("initialSaved", 0);
 	}
 	
 	/**
@@ -110,14 +112,20 @@ public class FeuDeBrousse extends AtomicModel {
 	@Override
 	public void deltaInt() {
 		String phase = getVar("phase").toString();
+		int gen = ((DEVS_Integer) getVar("generation")).getInteger();
 		
 		if (phase.equals(PHASE_IDLE)) {
-			// Une transition interne en IDLE ne devrait se produire que s'il y a du feu
-			// Si on arrive ici, c'est qu'il y a du feu (ta() retourne 1 seulement s'il y a du feu)
-			// Sauvegarder l'état actuel avant propagation
+			// Une transition interne en IDLE peut se produire pour sauvegarder l'état initial
+			// ou si il y a du feu pour commencer la propagation
+			// Sauvegarder l'état actuel
 			setVar("phase", PHASE_OUTPUTTING);
 		} else if (phase.equals(PHASE_OUTPUTTING)) {
-			// Après avoir sauvegardé, vérifier s'il y a du feu
+			// Après avoir sauvegardé, marquer que l'état initial a été sauvegardé si c'est la génération 0
+			if (gen == 0) {
+				setVar("initialSaved", 1);
+			}
+			
+			// Vérifier s'il y a du feu
 			if (hasFire()) {
 				// Il y a du feu, passer à la propagation
 				setVar("phase", PHASE_PROPAGATING);
@@ -130,7 +138,6 @@ public class FeuDeBrousse extends AtomicModel {
 			propagateFire();
 			
 			// Incrémenter la génération APRÈS la propagation
-			int gen = ((DEVS_Integer) getVar("generation")).getInteger();
 			setVar("generation", gen + 1);
 			
 			// Passer à la phase de sortie pour sauvegarder la nouvelle génération
@@ -206,17 +213,16 @@ public class FeuDeBrousse extends AtomicModel {
 				return 1;
 			} else {
 				// Pas de feu actuellement
-				// Si c'est la génération 0, on doit sauvegarder l'état initial
-				if (gen == 0) {
-					// Première génération, sauvegarder l'état initial
+				// Si c'est la génération 0 et que l'état initial n'a pas encore été sauvegardé
+				int initialSaved = ((DEVS_Integer) getVar("initialSaved")).getInteger();
+				if (gen == 0 && initialSaved == 0) {
+					// Première génération, sauvegarder l'état initial une seule fois
 					return 0; // Transition immédiate pour sauvegarder
 				}
-				// Sinon, retourner une valeur finie mais raisonnable
-				// Cette valeur doit être suffisamment grande pour éviter les transitions internes inutiles
-				// mais pas trop grande pour ne pas dépasser la limite de simulation immédiatement
-				// Le RootCoordinator s'arrêtera quand tl_ >= limit, donc on peut utiliser une valeur
-				// qui est juste un peu plus grande que la limite typique (50-100)
-				return 150; // Valeur finie, permet la simulation jusqu'à ~50 unités sans trop de transitions
+				// Sinon, retourner une petite valeur pour permettre la réception d'événements externes
+				// qui pourraient créer du feu. On utilise 1 pour permettre aux événements au temps 1, 2, etc.
+				// d'être traités avant que la simulation ne saute trop loin
+				return 1; // Petite valeur pour permettre la réception d'événements externes
 			}
 		} else if (phase.equals(PHASE_PROPAGATING) || phase.equals(PHASE_OUTPUTTING)) {
 			// Transitions immédiates
@@ -249,10 +255,12 @@ public class FeuDeBrousse extends AtomicModel {
 		char cell = grid_[i][j];
 		
 		if (action.equals("METTRE_FEU")) {
-			if (cell == SEC || cell == VERT) {
-				// METTRE_FEU met directement en feu, que ce soit SEC ou VERT
-				// (VERT peut prendre feu directement, pas besoin de sécher d'abord)
+			if (cell == SEC) {
+				// Cellule sèche → devient FEU
 				grid_[i][j] = FEU;
+			} else if (cell == VERT) {
+				// Cellule verte → devient SEC (sèche)
+				grid_[i][j] = SEC;
 			}
 			// Sinon aucun effet (VIDE, FEU, CENDRE ne changent pas)
 		} else if (action.equals("ARROSER")) {

@@ -84,16 +84,16 @@ public class GenerateurEvenements extends AtomicModel {
 	private static ArrayList<Evenement> createDefaultEvents() {
 		ArrayList<Evenement> events = new ArrayList<Evenement>();
 		
-		// Étape 1 : Sécher rapidement le centre et ses voisins (temps 0-4)
-		// On sèche d'abord les cellules où on va mettre le feu
+		// Étape 1 : Sécher les cellules au centre (temps 0)
+		// METTRE_FEU sur VERT → SEC, donc on sèche d'abord
 		events.add(new Evenement(0, "METTRE_FEU", 5, 5));  // Centre
 		events.add(new Evenement(0, "METTRE_FEU", 5, 4));  // Gauche
 		events.add(new Evenement(0, "METTRE_FEU", 5, 6));  // Droite
 		events.add(new Evenement(0, "METTRE_FEU", 4, 5));  // Haut
 		events.add(new Evenement(0, "METTRE_FEU", 6, 5));  // Bas
 		
-		// Étape 2 : Mettre le feu IMMÉDIATEMENT au temps 1 (juste après le séchage)
-		// Ces cellules devraient être SEC maintenant, donc METTRE_FEU les mettra en FEU
+		// Étape 2 : Mettre le feu au temps 1 (après le séchage)
+		// Ces cellules sont maintenant SEC, donc METTRE_FEU les met en FEU
 		int fireTime = 1;
 		events.add(new Evenement(fireTime, "METTRE_FEU", 5, 5));  // Centre en feu
 		events.add(new Evenement(fireTime, "METTRE_FEU", 5, 4));  // Gauche en feu
